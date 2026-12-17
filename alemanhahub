@@ -18,7 +18,8 @@ end
 
 local Settings = {
     Enabled = false,
-    Distance = 13,
+    ParryDistance = 15,
+    ParryRotation = 180,
     Cooldown = 0.18,
     PerfectBlockWindow = 0.125,
     ParryLead = 0.0625,
@@ -134,6 +135,39 @@ local function getDistance(attacker)
     return (attackerRoot.Position - localRoot.Position).Magnitude
 end
 
+-- Rotation is measured around the local character's facing direction.
+-- 90 degrees = narrow front cone (+/- 45 degrees).
+-- 180 degrees = front half of the character (+/- 90 degrees).
+-- 360 degrees = all directions, including behind the character.
+local function isInsideParryRotation(attacker)
+    local rotation = Settings.ParryRotation
+    if rotation >= 360 then
+        return true
+    end
+
+    local localRoot = getRoot(getCharacter())
+    local attackerRoot = getRoot(attacker)
+    if not localRoot or not attackerRoot then
+        return false
+    end
+
+    local offset = attackerRoot.Position - localRoot.Position
+    local horizontalOffset = Vector3.new(offset.X, 0, offset.Z)
+    if horizontalOffset.Magnitude < 0.001 then
+        return true
+    end
+
+    local look = localRoot.CFrame.LookVector
+    local horizontalLook = Vector3.new(look.X, 0, look.Z)
+    if horizontalLook.Magnitude < 0.001 then
+        return true
+    end
+
+    local dot = math.clamp(horizontalLook.Unit:Dot(horizontalOffset.Unit), -1, 1)
+    local angle = math.deg(math.acos(dot))
+    return angle <= (rotation * 0.5)
+end
+
 local function isValidTarget(attacker)
     if not attacker or not attacker:IsA("Model") or attacker == getCharacter() then
         return false
@@ -152,7 +186,11 @@ local function isValidTarget(attacker)
         return false
     end
 
-    return getDistance(attacker) <= Settings.Distance
+    if getDistance(attacker) > Settings.ParryDistance then
+        return false
+    end
+
+    return isInsideParryRotation(attacker)
 end
 
 local function getOneWayPing()
@@ -670,7 +708,7 @@ end))
 
 connectM1Windup()
 
--- Minimal ALEMANHA HUB interface: title, German flag, one Auto Parry toggle.
+-- Compact ALEMANHA HUB interface: Auto Parry + Parry Rotation + Parry Distance.
 local GUI_NAME = "ALEMANHA_HUB_GUI"
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = GUI_NAME
@@ -697,8 +735,8 @@ end
 
 local Main = Instance.new("Frame")
 Main.Name = "Main"
-Main.Size = UDim2.fromOffset(278, 116)
-Main.Position = UDim2.new(0.5, -139, 0.5, -58)
+Main.Size = UDim2.fromOffset(296, 184)
+Main.Position = UDim2.new(0.5, -148, 0.5, -92)
 Main.BackgroundColor3 = Color3.fromRGB(0, 0, 1)
 Main.BorderSizePixel = 0
 Main.Parent = ScreenGui
@@ -768,8 +806,8 @@ Divider.Parent = Main
 
 local Toggle = Instance.new("TextButton")
 Toggle.Name = "AutoParryToggle"
-Toggle.Size = UDim2.new(1, -20, 0, 44)
-Toggle.Position = UDim2.fromOffset(10, 59)
+Toggle.Size = UDim2.new(1, -20, 0, 36)
+Toggle.Position = UDim2.fromOffset(10, 56)
 Toggle.BackgroundColor3 = Color3.fromRGB(12, 12, 13)
 Toggle.BorderSizePixel = 0
 Toggle.AutoButtonColor = false
@@ -849,6 +887,127 @@ keepConnection(Toggle.Activated:Connect(function()
 end))
 updateToggle()
 
+-- Small settings rows matching the supplied reference images.
+local function createSelectorRow(rowName, labelText, y, initialValue)
+    local row = Instance.new("Frame")
+    row.Name = rowName
+    row.Size = UDim2.new(1, -20, 0, 32)
+    row.Position = UDim2.fromOffset(10, y)
+    row.BackgroundColor3 = Color3.fromRGB(12, 12, 13)
+    row.BorderSizePixel = 0
+    row.Parent = Main
+
+    local rowCorner = Instance.new("UICorner")
+    rowCorner.CornerRadius = UDim.new(0, 5)
+    rowCorner.Parent = row
+
+    local rowStroke = Instance.new("UIStroke")
+    rowStroke.Color = Color3.fromRGB(35, 35, 37)
+    rowStroke.Thickness = 1
+    rowStroke.Parent = row
+
+    local marker = Instance.new("Frame")
+    marker.Name = "Marker"
+    marker.Size = UDim2.fromOffset(8, 8)
+    marker.Position = UDim2.fromOffset(10, 12)
+    marker.BackgroundColor3 = Color3.fromRGB(58, 0, 0)
+    marker.BorderSizePixel = 0
+    marker.Parent = row
+
+    local markerCorner = Instance.new("UICorner")
+    markerCorner.CornerRadius = UDim.new(0, 1)
+    markerCorner.Parent = marker
+
+    local label = Instance.new("TextLabel")
+    label.Name = "Label"
+    label.Size = UDim2.new(1, -160, 1, 0)
+    label.Position = UDim2.fromOffset(26, 0)
+    label.BackgroundTransparency = 1
+    label.Font = Enum.Font.Gotham
+    label.Text = labelText
+    label.TextColor3 = Color3.fromRGB(220, 220, 220)
+    label.TextSize = 12
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Parent = row
+
+    local function makeStepButton(buttonName, buttonText, x)
+        local button = Instance.new("TextButton")
+        button.Name = buttonName
+        button.Size = UDim2.fromOffset(18, 22)
+        button.Position = UDim2.new(0, x, 0.5, -11)
+        button.BackgroundColor3 = Color3.fromRGB(25, 25, 27)
+        button.BorderSizePixel = 0
+        button.AutoButtonColor = true
+        button.Font = Enum.Font.GothamBold
+        button.Text = buttonText
+        button.TextColor3 = Color3.fromRGB(225, 225, 225)
+        button.TextSize = 13
+        button.Parent = row
+
+        local corner = Instance.new("UICorner")
+        corner.CornerRadius = UDim.new(0, 4)
+        corner.Parent = button
+        return button
+    end
+
+    local minus = makeStepButton("Decrease", "-", 158)
+
+    local value = Instance.new("TextLabel")
+    value.Name = "Value"
+    value.Size = UDim2.fromOffset(64, 22)
+    value.Position = UDim2.new(0, 180, 0.5, -11)
+    value.BackgroundColor3 = Color3.fromRGB(20, 20, 22)
+    value.BorderSizePixel = 0
+    value.Font = Enum.Font.GothamMedium
+    value.Text = initialValue
+    value.TextColor3 = Color3.fromRGB(190, 190, 190)
+    value.TextSize = 11
+    value.TextXAlignment = Enum.TextXAlignment.Center
+    value.Parent = row
+
+    local valueCorner = Instance.new("UICorner")
+    valueCorner.CornerRadius = UDim.new(0, 4)
+    valueCorner.Parent = value
+
+    local plus = makeStepButton("Increase", "+", 254)
+    return row, minus, plus, value
+end
+
+local rotationRow, rotationMinus, rotationPlus, rotationValue = createSelectorRow(
+    "ParryRotationRow", "Parry Rotation", 100, tostring(Settings.ParryRotation) .. "°"
+)
+
+local distanceRow, distanceMinus, distancePlus, distanceValue = createSelectorRow(
+    "ParryDistanceRow", "Parry Distance", 139, tostring(Settings.ParryDistance) .. " studs"
+)
+
+local rotationOptions = { 90, 180, 360 }
+local function changeRotation(step)
+    local currentIndex = 1
+    for index, option in ipairs(rotationOptions) do
+        if option == Settings.ParryRotation then
+            currentIndex = index
+            break
+        end
+    end
+
+    local nextIndex = ((currentIndex - 1 + step) % #rotationOptions) + 1
+    Settings.ParryRotation = rotationOptions[nextIndex]
+    rotationValue.Text = tostring(Settings.ParryRotation) .. "°"
+    log("Parry Rotation:", Settings.ParryRotation)
+end
+
+local function changeDistance(step)
+    Settings.ParryDistance = math.clamp(Settings.ParryDistance + step, 1, 15)
+    distanceValue.Text = tostring(Settings.ParryDistance) .. " studs"
+    log("Parry Distance:", Settings.ParryDistance)
+end
+
+keepConnection(rotationMinus.Activated:Connect(function() changeRotation(-1) end))
+keepConnection(rotationPlus.Activated:Connect(function() changeRotation(1) end))
+keepConnection(distanceMinus.Activated:Connect(function() changeDistance(-1) end))
+keepConnection(distancePlus.Activated:Connect(function() changeDistance(1) end))
+
 -- Drag the compact panel by its header (mouse and touch).
 do
     local dragging = false
@@ -919,4 +1078,4 @@ ENV.ALEMANHA_HUB_CLEANUP = function()
     end)
 end
 
-log("Loaded. Waiting for Auto Parry toggle. M1Windup + style-configured M2 animation timing + attribute fallback enabled.")
+log("Loaded. Auto Parry starts OFF. Rotation filter and 1-15 stud distance filter are ready for M1/M2 signals.")
